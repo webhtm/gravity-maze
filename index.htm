@@ -13,30 +13,33 @@
             --neon-green: #00ff9d;
             --border: rgba(255, 255, 255, 0.15);
         }
-
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%; /* Use 100% instead of vh to avoid mobile URL bar jumpiness */
+            width: 100%;
+            overflow: hidden; /* Strict no-scroll */
+        }
 
         body {
-            margin: 0;
-            height: 100vh;
-            width: 100vw;
             background-color: var(--bg-dark);
             background-image: radial-gradient(circle at 50% 50%, #1a1a2e 0%, #000 100%);
             color: white;
             font-family: 'Segoe UI', Roboto, sans-serif;
             display: flex;
             flex-direction: column;
-            overflow: hidden; /* Prevent scrolling strictly */
             touch-action: none;
         }
 
         /* --- Compact Header --- */
         header {
-            flex: 0 0 auto;
+            flex: 0 0 auto; /* Don't shrink or grow */
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 10px 15px; /* Reduced padding */
+            padding: 10px 15px;
             background: rgba(0,0,0,0.3);
             border-bottom: 1px solid var(--border);
             z-index: 10;
@@ -56,20 +59,18 @@
 
         /* --- Main Area (Flexible) --- */
         main {
-            flex: 1 1 auto;
+            flex: 1 1 auto; /* Grow to fill space */
             position: relative;
             width: 100%;
-            height: 100%; /* Fill remaining vertical space */
+            min-height: 0; /* CRITICAL: Prevents flex child from overflowing parent */
             display: flex;
             justify-content: center;
             align-items: center;
-            overflow: hidden; /* Cut off anything that sticks out */
-            padding: 10px;
+            padding: 0; /* Padding handled by JS calculation now */
         }
 
         #game-wrapper {
             position: relative;
-            /* Size is set by JS now to fit perfectly */
             box-shadow: 0 0 30px rgba(0,0,0,0.5);
             border-radius: 12px;
             border: 2px solid #333;
@@ -82,12 +83,12 @@
             border-radius: 10px;
             width: 100%;
             height: 100%;
-            object-fit: contain; /* Ensure graphics don't stretch */
+            object-fit: contain;
         }
 
         /* --- Compact Footer --- */
         footer {
-            flex: 0 0 auto;
+            flex: 0 0 auto; /* Don't shrink or grow */
             padding: 10px;
             padding-bottom: max(10px, env(safe-area-inset-bottom));
             display: flex;
@@ -99,7 +100,7 @@
 
         .btn-control {
             flex: 1;
-            height: 60px; /* Smaller buttons to save screen space */
+            height: 60px;
             max-width: 180px;
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid var(--border);
@@ -113,6 +114,7 @@
             font-size: 0.9rem;
             backdrop-filter: blur(5px);
             cursor: pointer;
+            user-select: none;
         }
 
         .btn-control:active { background: rgba(255,255,255,0.15); transform: scale(0.98); }
@@ -140,11 +142,9 @@
             background: var(--neon-cyan); border: none; padding: 12px 25px;
             font-weight: bold; border-radius: 50px; cursor: pointer; width: 100%;
         }
-
     </style>
 </head>
 <body>
-
     <header>
         <div class="brand">GRAVITY MAZE</div>
         <div class="stats">
@@ -202,7 +202,6 @@
     let TILE_SIZE = LOGICAL_SIZE / GRID_SIZE;
 
     // --- LEVEL DATA ---
-    // # = Wall, . = Empty, S = Start Ball, E = Exit Zone, X = Spike
     const LEVELS = [
         {
             par: 1,
@@ -239,22 +238,19 @@
             ]
         },
         {
-            // FIXED LEVEL 3: Wide "Snake" Pattern
-            // Impossible to get stuck. 
-            // Path: Bottom-Right -> Left -> Up -> Right -> Up -> Left -> Exit
             par: 6,
             data: [
                 "############",
-                "#E.........#", // Exit Top Left
-                "##########.#", // Gap on Right
+                "#E.........#",
+                "##########.#",
                 "#..........#",
-                "#.#####.##X#", // Gap on Left
+                "#.#####.##X#",
                 "#..........#",
-                "########XX.#", // Gap on Right
+                "########XX.#",
                 "#..........#",
-                "#.##########", // Gap on Left
+                "#.##########",
                 "#..........#",
-                "#.........S#", // Start Bottom Right
+                "#.........S#",
                 "############"
             ]
         },
@@ -288,23 +284,34 @@
     window.addEventListener('resize', resizeGame);
 
     function resizeGame() {
-        // Calculate available space in Main
-        const main = document.getElementById('main-area');
         const wrapper = document.getElementById('game-wrapper');
-        
-        // Get dimensions of the hole available
-        const w = main.clientWidth;
-        const h = main.clientHeight;
+        const header = document.querySelector('header');
+        const footer = document.querySelector('footer');
 
-        // Pick the smaller dimension to keep it square, subtract padding
-        const size = Math.min(w, h) - 20; 
+        // 1. Get the Full Window dimensions
+        const winW = window.innerWidth;
+        const winH = window.innerHeight;
 
-        // Apply to CSS of wrapper
-        wrapper.style.width = size + 'px';
-        wrapper.style.height = size + 'px';
+        // 2. Get the space occupied by Header and Footer
+        const headerH = header.offsetHeight;
+        const footerH = footer.offsetHeight;
+
+        // 3. Calculate exactly how much vertical space is left for the game board
+        // We subtract a small buffer (20px) so it doesn't touch the buttons
+        const availableHeight = winH - headerH - footerH - 20;
         
-        // Note: We do NOT resize the Matter.js internal canvas resolution.
-        // We let CSS scale the canvas visually to fit the wrapper.
+        // 4. Also respect the horizontal width (minus padding)
+        const availableWidth = winW - 20;
+
+        // 5. The game is a square, so we pick the smaller of the two dimensions
+        const size = Math.min(availableWidth, availableHeight);
+
+        // 6. Apply the size
+        // If size is negative (keyboard popup etc), just hide or keep min
+        const finalSize = Math.max(100, size);
+        
+        wrapper.style.width = finalSize + 'px';
+        wrapper.style.height = finalSize + 'px';
     }
 
     function initPhysics() {
@@ -357,6 +364,7 @@
 
         Composite.clear(engine.world);
         Engine.clear(engine);
+        
         engine.world.gravity.x = 0;
         engine.world.gravity.y = 1;
 
@@ -455,9 +463,9 @@
             rotate(90);
         };
 
-        btnL.addEventListener('click', rotate.bind(null, -90)); // Fallback
+        btnL.addEventListener('click', rotate.bind(null, -90)); 
         btnR.addEventListener('click', rotate.bind(null, 90));
-
+        
         btnL.addEventListener('touchstart', handleLeft, {passive: false});
         btnR.addEventListener('touchstart', handleRight, {passive: false});
     }
